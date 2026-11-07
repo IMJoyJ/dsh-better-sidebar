@@ -1,19 +1,9 @@
 /**
  * Host route tests for the Agent Teams WRITE API ('teams.taskCreate' /
  * 'teams.taskUpdate'): structural degradation (layer absent → 503, root not
- * live / leads no team → 404), the exact request shape the 0.1.7 service
- * demands, and the rejection→wire-code mapping that keeps a stale CAS
+ * live / leads no team → 404), the exact request shape the 0.1.7 and 0.2.2+
+ * services demand, and the rejection→wire-code mapping that keeps a stale CAS
  * revision distinct from every other failure.
- *
- * There is deliberately no `teams.view` coverage left: DSH 0.1.7 moved the
- * board's read path onto the Lead Session's `agentTeam` projection, which the
- * client reads off its own snapshot (tests/team-projection.spec.ts). The 0.1.6
- * `remoteView` vocabulary this suite used to lock down no longer exists in the
- * service — that is the drift this file now guards against.
- *
- * The plugin never imports the experimental package; the fake service here is
- * a structural double whose method names and rejection shapes mirror
- * `@deepseek-ai/dsh-experimental-agent-team@0.1.7-rc.1`'s `TeamService`.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { buildTeamsApi } from '../src/team-routes.ts'
@@ -27,10 +17,18 @@ function task(over: Partial<SidebarTeamTaskView> = {}): SidebarTeamTaskView {
   }
 }
 
-/** A context serving the given agentTeams/agents faces. */
-function ctxWith(teams: unknown, agents: unknown): Context {
+/** A context serving the given agentTeams/agents/subagents faces. */
+function ctxWith(teams: unknown, agents: unknown, subagents?: unknown): Context {
   return {
-    get: (key: string) => (key === 'agentTeams' ? teams : key === 'agents' ? agents : undefined),
+    get: (key: string) => (
+      key === 'agentTeams'
+        ? teams
+        : key === 'agents'
+          ? agents
+          : key === 'subagents'
+            ? subagents
+            : undefined
+    ),
   } as unknown as Context
 }
 
@@ -82,6 +80,26 @@ describe('teams.taskCreate route', () => {
     const teams = { tryMembership: vi.fn(() => undefined), createTask: vi.fn() }
     const api = buildTeamsApi(ctxWith(teams, agentsWithRoot()))
     await expect(api.taskCreate({ rootSessionId: 'root', subject: 's' })).rejects.toThrowError(
+      expect.objectContaining({ code: 'team-error', status: 404 }),
+    )
+  })
+
+  it('supports DSH 0.2.2+ isEnabled(agent) membership checks', async () => {
+    const created = task({ id: 'task-2', subject: '0.2.2 task' })
+    const enabledTeams = {
+      isEnabled: vi.fn(() => true),
+      createTask: vi.fn(async () => created),
+    }
+    const api = buildTeamsApi(ctxWith(enabledTeams, agentsWithRoot()))
+    await expect(api.taskCreate({ rootSessionId: 'root', subject: '0.2.2 task' }))
+      .resolves.toEqual({ ok: true, value: created })
+
+    const disabledTeams = {
+      isEnabled: vi.fn(() => false),
+      createTask: vi.fn(),
+    }
+    const disabledApi = buildTeamsApi(ctxWith(disabledTeams, agentsWithRoot()))
+    await expect(disabledApi.taskCreate({ rootSessionId: 'root', subject: '0.2.2 task' })).rejects.toThrowError(
       expect.objectContaining({ code: 'team-error', status: 404 }),
     )
   })
@@ -213,6 +231,37 @@ describe('teams.taskUpdate route', () => {
         taskId: 'task-1', expectedRevision: 2, action: 'edit',
         subject: 'S', description: 'D', blockedBy: ['task-2'], writeScopes: ['src/'],
       },
+    )
+  })
+
+  it('resolves teammate name to SessionId on reassign under DSH 0.2.2+ isEnabled service', async () => {
+    const teams = {
+      isEnabled: vi.fn(() => true),
+      updateTask: vi.fn(async () => task({ ownerId: 'sess-writer', ownerName: 'writer' })),
+    }
+    const subagents = {
+      listDescendants: vi.fn(async () => [
+        {
+          kind: 'child' as const,
+          id: 'sess-writer',
+          activity: 'inactive' as const,
+          hasChildren: false,
+          mode: 'continuable' as const,
+          label: 'Write docs',
+          name: 'writer',
+          path: 'writer',
+          parentId: 'root',
+          depth: 1,
+        },
+      ]),
+    }
+    const api = buildTeamsApi(ctxWith(teams, agentsWithRoot(), subagents))
+    await api.taskUpdate({
+      rootSessionId: 'root', taskId: 'task-1', expectedRevision: 1, action: 'reassign', owner: 'writer',
+    })
+    expect(teams.updateTask).toHaveBeenCalledWith(
+      { id: 'root' },
+      { taskId: 'task-1', expectedRevision: 1, action: 'reassign', owner: 'sess-writer' },
     )
   })
 

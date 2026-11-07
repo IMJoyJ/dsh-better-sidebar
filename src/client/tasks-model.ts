@@ -190,7 +190,7 @@ function childLabel(
   entry: SidebarSubagentCatalogEntry,
   summary: SidebarSessionSummary | undefined,
 ): string {
-  return entry.label ?? summary?.displayTitle ?? entry.id
+  return entry.label ?? summary?.displayTitle ?? entry.name ?? entry.id
 }
 
 /** Manual folds preserve the existing per-node running/current guards. */
@@ -322,8 +322,12 @@ export function buildTasksModel(input: TasksModelInput): TasksNode[] {
   for (const member of teamMembers) nodeByOwner.set(member.name, member.id)
   const tasksByNode = new Map<string, TasksNodeTask[]>()
   for (const task of teamTasks) {
-    if (task.status === 'deleted' || task.ownerName === undefined) continue
-    const nodeId = nodeByOwner.get(task.ownerName)
+    if (task.status === 'deleted') continue
+    const nodeId = (task.ownerId !== undefined && teamById.has(task.ownerId))
+      ? task.ownerId
+      : task.ownerName !== undefined
+        ? nodeByOwner.get(task.ownerName)
+        : undefined
     if (nodeId === undefined) continue
     const list = tasksByNode.get(nodeId)
     const entry: TasksNodeTask = {

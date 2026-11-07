@@ -174,7 +174,7 @@ export interface SidebarSubagentAddress {
   parentSessionId: string
   childSessionId: string
   /** `unknown` keeps a child visible without claiming continuation support. */
-  mode: 'one-shot' | 'continuable' | 'unknown'
+  mode: 'one-shot' | 'continuable' | 'external' | 'unknown'
 }
 
 /** Minimal structural mirror of one session event (the subagent history tail). */
@@ -345,7 +345,9 @@ export type SidebarSubagentDescendantEntry =
     id: string
     activity: 'running' | 'inactive'
     hasChildren: boolean
-    mode: 'one-shot' | 'continuable'
+    mode: 'one-shot' | 'continuable' | 'external'
+    name?: string
+    path?: string
     label?: string
     parentId: string
     depth: number
@@ -389,7 +391,10 @@ export interface SidebarAgentPresetsService {
  */
 export interface SidebarAgentTeamsService {
   /** The agent's team membership, or undefined for a non-team/stale agent. */
-  tryMembership(agent: unknown): unknown
+  /** Whether Agent Teams is enabled for the caller's root tree (DSH 0.2.2+). */
+  isEnabled?(agent: unknown): boolean
+  /** The agent's team membership, or undefined for a non-team/stale agent (DSH 0.1.7–0.2.1). */
+  tryMembership?(agent: unknown): unknown
   /** Create one shared task (CAS-free; ids are server-issued). */
   createTask(agent: unknown, req: SidebarCreateTeamTaskRequest): Promise<SidebarTeamTaskView>
   /** Compare-and-set mutation of one shared task (stale revision → throws). */
@@ -438,7 +443,10 @@ export interface SidebarTeamMemberProjection {
  * rejected Team record when the board had to stop at its last valid state.
  */
 export interface SidebarTeamProjection {
-  members: readonly SidebarTeamMemberProjection[]
+  /** Whether Agent Teams is enabled on the root session (DSH 0.2.2+). */
+  enabled?: boolean
+  /** Durable roster rows (DSH 0.1.7–0.2.1; absent in DSH 0.2.2+, where teammates are continuable subagents in `subagentCatalog`). */
+  members?: readonly SidebarTeamMemberProjection[]
   tasks: readonly SidebarTeamTaskView[]
   failure?: string
 }
@@ -450,6 +458,8 @@ export interface SidebarTeamTaskView {
   subject: string
   description: string
   status: 'pending' | 'in_progress' | 'completed' | 'deleted'
+  /** Owner session id (DSH 0.2.2+). */
+  ownerId?: string
   ownerName?: string
   blockedBy: string[]
   writeScopes: string[]
@@ -603,8 +613,9 @@ export interface SidebarSubagentCatalogEntry {
   /** Epoch ms the child was created. */
   createdAt: number
   /** `unknown` keeps a child visible without claiming continuation support. */
-  mode: 'one-shot' | 'continuable' | 'unknown'
+  mode: 'one-shot' | 'continuable' | 'external' | 'unknown'
   /** Mode-specific label; continuable children always carry one. */
+  name?: string
   label?: string
 }
 

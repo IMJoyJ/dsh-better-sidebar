@@ -121,8 +121,8 @@ function TeamTaskRow(props: {
       >
         <StateDot size={6} state={taskDotState(task)} />
         <span className={css.teamTaskSubject} title={task.subject}>{task.subject}</span>
-        {task.ownerName !== undefined && (
-          <span className={css.teamTaskOwner} title={task.ownerName}>{task.ownerName}</span>
+        {(task.ownerName ?? task.ownerId) !== undefined && (
+          <span className={css.teamTaskOwner} title={task.ownerName ?? task.ownerId}>{task.ownerName ?? task.ownerId}</span>
         )}
         <Tag tone={taskTone(task)}>{taskStatusLabel(task)}</Tag>
       </Button>
@@ -171,7 +171,7 @@ export function TeamBoard(props: TeamBoardProps): ReactNode {
 
   const live = useMemo(() => tasks.filter(task => task.status !== 'deleted'), [tasks])
   const shown = useMemo(
-    () => live.filter(task => ownerFilter === undefined || task.ownerName === ownerFilter),
+    () => live.filter(task => ownerFilter === undefined || task.ownerName === ownerFilter || task.ownerId === ownerFilter),
     [live, ownerFilter],
   )
   const teammates = useMemo(() => members.filter(member => member.role === 'teammate'), [members])

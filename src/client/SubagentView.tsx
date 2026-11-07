@@ -326,8 +326,8 @@ export function SubagentView(props: {
     [list.projectionsBySession, rootId],
   )
   const teamMembers = useMemo(
-    () => teamMembersOf(team, live, byId),
-    [team, live, byId],
+    () => teamMembersOf(team, live, byId, catalogs, rootId),
+    [team, live, byId, catalogs, rootId],
   )
 
   // The default view mode comes from the side card prefs (settings select);

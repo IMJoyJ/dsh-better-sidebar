@@ -85,8 +85,8 @@ function OwnerPicker(props: {
       {props.members.map(member => (
         <Pill
           key={member.id}
-          className={clsx(css.taskOwnerPill, props.owner === member.name && css.taskOwnerPillActive)}
-          active={props.owner === member.name}
+          className={clsx(css.taskOwnerPill, (props.owner === member.name || props.owner === member.id) && css.taskOwnerPillActive)}
+          active={props.owner === member.name || props.owner === member.id}
           disabled={props.disabled}
           onClick={() => { props.onPick(member.name) }}
         >
@@ -122,7 +122,7 @@ function TaskViewBody(props: {
     <>
       <div className={css.jobPopMeta}>
         <span className={css.popKey}>{t('teamTaskOwner')}</span>
-        <span className={css.jobPopValue}>{task.ownerName ?? t('teamTaskUnowned')}</span>
+        <span className={css.jobPopValue}>{task.ownerName ?? task.ownerId ?? t('teamTaskUnowned')}</span>
         {task.blockedBy.length > 0 && (
           <>
             <span className={css.popKey}>{t('teamTaskBlockedBy')}</span>
@@ -151,7 +151,7 @@ function TaskViewBody(props: {
         <span className={css.taskLabel}>{t('teamTaskOwner')}</span>
         <OwnerPicker
           members={props.teammates}
-          owner={task.ownerName}
+          owner={task.ownerName ?? task.ownerId}
           disabled={props.busy}
           onPick={props.onReassign}
         />
