@@ -518,6 +518,31 @@ describe('installClues dependency lifecycle', () => {
     }
     finally { second.cleanup() }
   })
+
+  it('resolves workspace main directories via DSH 0.4 defaultEnvironmentId and environments.mainDirectory', async () => {
+    const { home, workspace } = fixture({ file: 'env.md', body: '# env\n' })
+    const registry = {
+      get: (id: string) => (id === 'ws-v4'
+        ? { id: 'ws-v4', defaultEnvironmentId: 'env-1' }
+        : undefined),
+      environments: {
+        mainDirectory: (id: string) => {
+          if (id === 'env-1')
+            return workspace
+          throw new Error(`unknown env ${id}`)
+        },
+      },
+    }
+    const { ctx, cleanup } = installCtx(home, key => (key === 'workspaceRegistry'
+      ? registry
+      : undefined))
+    try {
+      const service = installClues(ctx as never)
+      const listing = await service.list({ workspaceId: 'ws-v4', sourceId: 'builtin.files' })
+      expect(listing.items.map(item => item.title)).toEqual(['env.md'])
+    }
+    finally { cleanup() }
+  })
 })
 
 describe('/sidebar/api clue dispatcher fallback', () => {
@@ -550,7 +575,7 @@ describe('/sidebar/api clue dispatcher fallback', () => {
           effects.push(cleanup)
       },
       inject: (deps: readonly string[], callback: (sctx: never) => void) => {
-        if (deps.includes('connection.authentication')) {
+        if (deps.includes('connection:authentication')) {
           callback({
             connection: {
               admit: () => ({ peer: null }),

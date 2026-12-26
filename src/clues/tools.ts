@@ -112,10 +112,47 @@ export interface ClueReaderWorkspace {
   readonly path?: string
 }
 
+/** One host workspace entry accepted across DSH 0.3 (`path`) and 0.4 (`defaultEnvironmentId`). */
+export interface ClueReaderWorkspaceEntry {
+  readonly id?: unknown
+  readonly path?: unknown
+  readonly defaultEnvironmentId?: unknown
+}
+
 /** The host workspace-registry slice this reader consumes (structural). */
 export interface ClueReaderRegistry {
-  get?: (id: string) => { readonly id?: unknown, readonly path?: unknown } | undefined
-  list?: () => readonly { readonly id?: unknown, readonly path?: unknown }[]
+  get?: (id: string) => ClueReaderWorkspaceEntry | undefined
+  list?: () => readonly ClueReaderWorkspaceEntry[]
+  /** DSH 0.4+ stores each workspace's directories on its owned environment. */
+  environments?: {
+    readonly mainDirectory?: (id: string) => string
+  }
+}
+
+/**
+ * Resolve a workspace's main directory across DSH 0.4 (`environments.mainDirectory`)
+ * and DSH 0.3 (`workspace.path`).
+ */
+export function workspacePathOf(
+  registry: Pick<ClueReaderRegistry, 'environments'> | undefined,
+  workspace: Pick<ClueReaderWorkspaceEntry, 'path' | 'defaultEnvironmentId'> | undefined,
+): string | undefined {
+  if (workspace === undefined)
+    return undefined
+  if (typeof workspace.defaultEnvironmentId === 'string' && workspace.defaultEnvironmentId !== ''
+    && typeof registry?.environments?.mainDirectory === 'function') {
+    try {
+      const directory = registry.environments.mainDirectory(workspace.defaultEnvironmentId)
+      if (typeof directory === 'string' && directory !== '')
+        return directory
+    }
+    catch {
+      return undefined
+    }
+  }
+  return typeof workspace.path === 'string' && workspace.path !== ''
+    ? workspace.path
+    : undefined
 }
 
 /** One snapshot metadata row (no body). */
@@ -251,15 +288,16 @@ export function parseReaderReference(reference: string): ClueToken {
 }
 
 /** One registration row, when it carries a usable id. */
-function workspaceOf(value: { readonly id?: unknown, readonly path?: unknown } | undefined): ClueReaderWorkspace | undefined {
+function workspaceOf(
+  value: ClueReaderWorkspaceEntry | undefined,
+  registry?: Pick<ClueReaderRegistry, 'environments'>,
+): ClueReaderWorkspace | undefined {
   if (value === undefined)
     return undefined
   const id = value.id
   if (typeof id !== 'string' || id === '')
     return undefined
-  const path = typeof value.path === 'string' && value.path !== ''
-    ? value.path
-    : undefined
+  const path = workspacePathOf(registry, value)
   return path === undefined
     ? { id }
     : { id, path }
@@ -272,7 +310,7 @@ function workspaceOf(value: { readonly id?: unknown, readonly path?: unknown } |
 export function boundedWorkspaceScopes(registry?: ClueReaderRegistry): ClueReaderWorkspace[] {
   if (registry?.list === undefined)
     return []
-  let listed: readonly { readonly id?: unknown, readonly path?: unknown }[]
+  let listed: readonly ClueReaderWorkspaceEntry[]
   try {
     listed = registry.list() ?? []
   }
@@ -282,7 +320,7 @@ export function boundedWorkspaceScopes(registry?: ClueReaderRegistry): ClueReade
   const scopes: ClueReaderWorkspace[] = []
   const seen = new Set<string>()
   for (const row of listed) {
-    const scope = workspaceOf(row)
+    const scope = workspaceOf(row, registry)
     if (scope === undefined || seen.has(scope.id))
       continue
     seen.add(scope.id)
@@ -305,7 +343,7 @@ export function requestedWorkspaceScope(
     return undefined
   if (typeof registry.get === 'function') {
     try {
-      return workspaceOf(registry.get(workspaceId))
+      return workspaceOf(registry.get(workspaceId), registry)
     }
     catch {
       return undefined

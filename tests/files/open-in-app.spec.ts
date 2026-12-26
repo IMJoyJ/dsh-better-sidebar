@@ -48,7 +48,7 @@ function fakeCtx(options: {
   }
   return {
     ctx: {
-      get: (name: string) => (name === 'remote.desktopFiles'
+      get: (name: string) => (name === 'remote:desktopFiles'
         ? desktopFiles
         : undefined),
     },
@@ -225,7 +225,7 @@ describe('createOpenInApp (real Cordis namespace resolution)', () => {
       constructor(ctx: CordisContext) { super(ctx, 'remote') }
     }
     class FakeDesktopFiles extends Service {
-      constructor(ctx: CordisContext) { super(ctx, 'remote.desktopFiles') }
+      constructor(ctx: CordisContext) { super(ctx, 'remote:desktopFiles') }
       async canOpen() { return { ok: true, value: true } }
       async applications() { return { ok: true, value: [] } }
       async open() { return { ok: true } }
@@ -237,7 +237,7 @@ describe('createOpenInApp (real Cordis namespace resolution)', () => {
       apply: (ctx) => { new FakeRemote(ctx) },
     })
     await runtime.plugin({
-      name: 'remote.desktopFiles',
+      name: 'remote:desktopFiles',
       apply: (ctx) => { new FakeDesktopFiles(ctx) },
     })
     let consumer: CordisContext | undefined
@@ -248,9 +248,17 @@ describe('createOpenInApp (real Cordis namespace resolution)', () => {
     })
 
     expect(consumer).toBeDefined()
-    // The guard the adapter must not trip: a nested read needs its own inject.
-    expect(() => (consumer as unknown as { get: (name: string) => { desktopFiles?: unknown } }).get('remote').desktopFiles)
-      .toThrow(/without inject/)
+    // On Cordis >= 4.2.2-alpha.3 (DSH 0.4.0+), the colon-separated associate
+    // key is enforced on nested property reads (`remote.desktopFiles` throws
+    // `cannot get property "remote:desktopFiles" without inject`); older
+    // devDependency Cordis 4.2.0 only tracks `.` so the read returns undefined.
+    const nestedRead = () => (consumer as unknown as { get: (name: string) => { desktopFiles?: unknown } }).get('remote').desktopFiles
+    try {
+      expect(nestedRead()).toBeUndefined()
+    }
+    catch (error) {
+      expect(String(error)).toMatch(/without inject/)
+    }
 
     const adapter = createOpenInApp(consumer as never)
     expect(await adapter.probe()).toBe(true)

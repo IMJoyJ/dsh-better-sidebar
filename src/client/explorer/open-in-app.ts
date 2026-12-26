@@ -90,7 +90,7 @@ function appLabel(id: string): string {
 /**
  * The remote namespace, or undefined when the client assembly lacks it.
  *
- * Every Remote namespace is its own Cordis service (`remote.desktopFiles`),
+ * Every Remote namespace is its own Cordis service (`remote:desktopFiles`),
  * and the context guards a nested property read without a matching `inject`
  * entry: `ctx.get('remote').desktopFiles` throws even when `remote` is
  * injected. Reading the service by its FULL name resolves it without that
@@ -100,7 +100,7 @@ function appLabel(id: string): string {
  */
 function remoteOf(ctx: CtxLike): DesktopFilesRemote | undefined {
   try {
-    const files = ctx.get('remote.desktopFiles') as DesktopFilesRemote | undefined
+    const files = ctx.get('remote:desktopFiles') as DesktopFilesRemote | undefined
     return files !== undefined && typeof files.open === 'function' && typeof files.canOpen === 'function'
       ? files
       : undefined

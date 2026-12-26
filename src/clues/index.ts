@@ -21,6 +21,7 @@ import { registerCluesApi } from './api.ts'
 import { createLocalFileSource } from './local-files.ts'
 import { createCluesService } from './service.ts'
 import { CluesStore } from './store.ts'
+import { type ClueReaderRegistry, workspacePathOf } from './tools.ts'
 
 export * from './api.ts'
 export * from './discussion.ts'
@@ -56,13 +57,12 @@ const CLUES_DATA_SUBDIR = 'clues'
 
 /**
  * The host workspace-registry surface this install needs, restated
- * structurally: only `get(id)?.path` is used, so a deployment with a
+ * structurally: reads `environments.mainDirectory(defaultEnvironmentId)` on
+ * DSH 0.4+ and falls back to `get(id)?.path` on 0.3, so a deployment with a
  * different registry shape degrades to "no workspace path" (references still
  * persist; only workspace-file reads then fail with a clear reason).
  */
-interface WorkspaceRegistryLike {
-  get: (id: string) => { readonly path?: unknown } | undefined
-}
+type WorkspaceRegistryLike = Pick<ClueReaderRegistry, 'get' | 'environments'>
 
 /** Options of {@link installClues} (tests inject temp roots and ids). */
 export interface InstallCluesOptions {
@@ -109,11 +109,7 @@ export function installClues(ctx: Context, options: InstallCluesOptions = {}): C
   const resolveWorkspacePath = (workspaceId: string): string | undefined => {
     try {
       const registry = ctx.get('workspaceRegistry') as WorkspaceRegistryLike | undefined
-      const workspace = registry?.get(workspaceId)
-      const path = workspace?.path
-      return typeof path === 'string' && path !== ''
-        ? path
-        : undefined
+      return workspacePathOf(registry, registry?.get?.(workspaceId))
     }
     catch {
       return undefined
